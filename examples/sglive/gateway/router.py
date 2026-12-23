@@ -141,9 +141,10 @@ CLICK_COUNT_PARAMETERS = tool_parameters([CLICK_COUNT_TOOL, SEQUENCE_TOOL])
 # Instant commands, after Freefall's grammar: exact phrasings resolved with no model call. Anything longer or
 # vaguer falls through to the model.
 POLITE = r"^(?:请|麻烦你?|帮我|帮忙|给我)*"
+# 输入法 is the input method and 输入框 is a text box, so the words after 输入 there are not text to type.
 DICTATE = re.compile(
     POLITE
-    + r"(?:再|接着|继续)?(?:打字|输入|键入|写上|写下|写一句话?|打一句话?|写[，,:：\s])[，,:：\s]*(.+)$",
+    + r"(?:再|接着|继续)?(?:打字|输入(?![法框])|键入|写上|写下|写一句话?|打一句话?|写[，,:：\s])[，,:：\s]*(.+)$",
     re.DOTALL,
 )
 # "写上明天见，然后保存" and "Type hello and press Enter" ask for a key after the text. The router model types the whole

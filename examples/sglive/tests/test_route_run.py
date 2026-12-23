@@ -566,6 +566,30 @@ def test_dictation_that_ends_in_a_command_goes_to_the_agent(
     assert router.instant(text) == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "typed"),
+    [
+        ("输入法切换成英文", None),
+        ("帮我输入法换成拼音", None),
+        ("输入法", None),
+        ("输入框里填上张三", None),
+        ("再输入框里写个标题", None),
+        ("输入你好", "你好"),
+        ("输入：法律条文", "法律条文"),
+        ("输入 框架", "框架"),
+        ("打字输入法很好用", "输入法很好用"),
+        ("写上输入框太小了", "输入框太小了"),
+    ],
+)
+def test_input_method_and_input_box_are_not_dictated(
+    monkeypatch: pytest.MonkeyPatch, text: str, typed: str | None
+) -> None:
+    """ "输入法切换成英文" typed "法切换成英文" into the focused window."""
+    monkeypatch.setattr(router, "DESKTOP", True)
+    expected = None if typed is None else {"action": "type_text", "text": typed}
+    assert router.instant(text) == expected
+
+
 @pytest.mark.parametrize("desktop", [True, False])
 @pytest.mark.parametrize(
     ("text", "to_agent"),
