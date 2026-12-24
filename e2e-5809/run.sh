@@ -9,6 +9,8 @@ FIX_SHA=07e994d
 MODEL=Qwen/Qwen3-Omni-30B-A3B-Instruct
 CONFIG=examples/configs/qwen3_omni_colocated_h100_bf16.yaml
 WORK=/root/check5809
+# Stop on our own before 80 minutes, so the run fits a 90 minute budget.
+DEADLINE=$(( $(date +%s) + 80 * 60 ))
 HERE=$(cd "$(dirname "$0")" && pwd)
 export HF_HOME=/root/hf
 export PATH=$HOME/.local/bin:$PATH
@@ -28,6 +30,10 @@ git fetch -q origin fix/qwen3-omni-reused-request-id
 git fetch -q https://github.com/sgl-project/sglang-omni main
 git cat-file -e "$MAIN_SHA^{commit}" && git cat-file -e "$FIX_SHA^{commit}" || { log "missing commit"; exit 1; }
 
+log "weights download starts in the background"
+nohup uvx --from "huggingface_hub[hf_xet]" hf download "$MODEL" > "$WORK/results/download.txt" 2>&1 < /dev/null &
+DOWNLOAD_PID=$!
+
 log "install"
 [ -x .venv/bin/python ] || uv venv -q .venv -p 3.12
 source .venv/bin/activate
@@ -37,8 +43,8 @@ if [ ! -f "$WORK/installed" ]; then
   touch "$WORK/installed"
 fi
 
-log "weights"
-hf download "$MODEL" > "$WORK/results/download.txt" 2>&1 || { log "download failed"; tail -20 "$WORK/results/download.txt"; exit 1; }
+log "waiting for the weights"
+wait "$DOWNLOAD_PID" || hf download "$MODEL" > "$WORK/results/download-retry.txt" 2>&1 || { log "download failed"; tail -20 "$WORK/results/download.txt"; exit 1; }
 
 run_server() {
   local label=$1 sha=$2
@@ -48,8 +54,9 @@ run_server() {
     > "$WORK/results/server-$label.log" 2>&1 < /dev/null &
   local pid=$!
   local ready=0
-  for _ in $(seq 1 240); do
+  for _ in $(seq 1 120); do
     if ! kill -0 "$pid" 2> /dev/null; then log "$label: server exited"; break; fi
+    if [ "$(date +%s)" -gt "$DEADLINE" ]; then log "$label: 80 minute limit reached"; break; fi
     if curl -sf http://127.0.0.1:8000/health > /dev/null; then ready=1; break; fi
     sleep 10
   done
@@ -67,7 +74,7 @@ run_server() {
 }
 
 run_server main "$MAIN_SHA"
-run_server fix "$FIX_SHA"
+if [ "$(date +%s)" -lt "$DEADLINE" ]; then run_server fix "$FIX_SHA"; else log "fix: skipped, 80 minute limit reached"; fi
 
 log "unit tests on the fix, CPU only"
 git checkout -q "$FIX_SHA"
